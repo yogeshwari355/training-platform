@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Haldiram Training Platform</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      /* background: linear-gradient(to right, #f9d423, #ff4e50); */
+    
+      background: linear-gradient(135deg, #fdfbfb, #ebedee); /* soft greyish gradient */
+
+      color: #333;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* Header */
+    header {
+      width: 100%;
+      background: white;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      text-align: center;
+    }
+
+    header img {
+      width: 100%;
+      height: auto;
+      display: block;
+      object-fit: contain;
+    }
+
+    /* Main Section */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 20px;
+    }
+
+    /* .main h1 {
+      font-size: 32px;
+      margin-bottom: 40px;
+      color: white;
+      text-shadow: 1px 1px 5px rgba(0,0,0,0.5);
+    } */
+
+.main h1 {
+  font-size: 36px;
+  margin-bottom: 40px;
+  color: #222;
+  animation: fadeIn 2s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/*
+.main h1 {
+  font-size: 36px;
+  margin-bottom: 40px;
+  color: #222;
+  text-shadow: 2px 2px 8px rgba(0,0,0,0.3);
+}
+*/
+
+    /* Buttons */
+    .btn-container {
+      display: flex;
+      gap: 30px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .btn {
+      padding: 15px 40px;
+      font-size: 18px;
+      font-weight: bold;
+      text-decoration: none;
+      border-radius: 10px;
+      color: white;
+      transition: transform 0.3s, background 0.3s;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn:hover {
+      transform: scale(1.05);
+    }
+
+    .btn-store {
+      background: #007BFF;
+    }
+
+    .btn-store:hover {
+      background: #0056b3;
+    }
+
+    .btn-factory {
+      background: #28a745;
+    }
+
+    .btn-factory:hover {
+      background: #1e7e34;
+    }
+
+    /* Footer */
+    footer {
+       /* background: #0d0d0d;
+      text-align: center;
+      padding: 15px;
+      box-shadow: 0 -2px 6px rgb(238, 222, 222);
+      font-size: 14px;  */
+
+    
+  background: #222; /* Dark background */
+  text-align: center;
+  padding: 15px;
+  box-shadow: 0 -2px 6px rgba(0,0,0,0.2);
+  font-size: 14px;
+  color: #fff; /* White text */
+
+    }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .btn-container {
+        flex-direction: column;
+        gap: 20px;
+      }
+      .main h1 {
+        font-size: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header>
+    <img src="logo.png" alt="Haldiram Logo"> <!-- apna logo path yaha dalna -->
+  </header>
+
+  <!-- Main Section -->
+  <div class="main">
+    <h1>Welcome to Haldiram’s Training Platform</h1>
+    <div class="btn-container">
+      <a href="store.html" class="btn btn-store">🏬 Store Training</a>
+      <a href="factory.html" class="btn btn-factory">🏭 Factory Training</a>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer>
+    <p>© 2025 Haldiram Training Platform | All Rights Reserved</p>
+  </footer>
+</body>
+</html>

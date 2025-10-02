@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Training Platform</title>
+<style>
+  :root{
+    /* Layout */
+    --sidebar-w: 280px;
+    --sidebar-w-min: 64px;
+    --steps-w: 360px;
+    --gap: 12px;
+
+    /* Dark theme (original) */
+    --bg:#0f1220;
+    --panel:#151a2e;
+    --panel-2:#0e1426;
+    --text:#e9edf7;
+    --muted:#b9c2d0;
+    --accent:#2dd4bf;
+    --accent-2:#60a5fa;
+    --danger:#ef4444;
+    --ok:#22c55e;
+    --shadow: 0 6px 24px rgba(0,0,0,.25);
+    --radius:12px;
+    --border:#1f2744;
+
+    /* Viewer height tuning */
+    --media-bar-h: 44px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:system-ui,Segoe UI,Roboto,Inter,Arial,sans-serif;
+    background:linear-gradient(180deg,#0b1020 0%, #0b1226 100%);
+    color:var(--text);
+  }
+
+  /* Grid: fixed rows prevent column stretching */
+  .app{
+    --col-sidebar: var(--sidebar-w);
+    --col-main: 1fr;
+    --col-steps: var(--steps-w);
+
+    display:grid;
+    grid-template-columns: var(--col-sidebar) var(--col-main) var(--col-steps);
+    grid-template-rows: 56px minmax(0, 1fr); /* important: let inner panes scroll instead of stretching */
+    grid-template-areas:
+      "topbar topbar topbar"
+      "sidebar main steps";
+    gap: var(--gap);
+    height: 100svh;        /* lock overall height to viewport */
+    padding: var(--gap);
+    overflow: hidden;       /* contain internal scrolls */
+  }
+  .app.sidebar-collapsed{ --col-sidebar: var(--sidebar-w-min); }
+
+  /* Top bar */
+  .topbar{
+    grid-area: topbar;
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 8px 12px;
+  }
+  .brand{display:flex; align-items:center; gap:10px; font-weight:700;}
+  .back-btn{
+    appearance:none; border:none; background:#0e152e; color:var(--text);
+    padding:8px 12px; border-radius:10px; cursor:pointer;
+    border:1px solid var(--border);
+  }
+  .pill{
+    padding:6px 10px; border-radius:999px; font-weight:700; font-size:12px;
+    background:#0e152e; border:1px solid #22305a; color:#b9c2d0;
+  }
+  .quiz-btn{
+    appearance:none; border:none; cursor:not-allowed;
+    padding:10px 14px; border-radius:10px; color:#0a1022; font-weight:700;
+    background: linear-gradient(90deg, #8b5cf6, #06b6d4);
+    opacity:.55;
+  }
+  .quiz-btn.enabled{cursor:pointer; opacity:1}
+
+  /* Sidebar: fixed header + independently scrollable list */
+  .sidebar{
+    grid-area: sidebar;
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display:flex;           /* column layout */
+    flex-direction:column;
+    min-height: 0;          /* allow .nav to compute scroll height */
+    overflow: hidden;       /* prevent bleed */
+    transition: width .25s ease;
+  }
+  .sidebar.collapsed{ width:100%; }
+  .sidebar-header{
+    display:flex; align-items:center; gap:8px; padding:10px;
+    border-bottom:1px solid #202a4a;
+    flex: 0 0 auto;         /* never shrink */
+    position: sticky; top: 0; z-index: 1;
+    background: #131835;
+  }
+  .toggle-sidebar{
+    appearance:none; border:none; background:#0e152e; color:var(--text);
+    width:38px; height:38px; border-radius:10px; cursor:pointer;
+    border:1px solid #22305a;
+  }
+  .search{
+    position:relative; flex:1; display:flex; align-items:center;
+    background:#0c1330; border:1px solid #22305a; border-radius:10px; overflow:hidden;
+  }
+  .search input{
+    background:transparent; border:none; outline:none; color:var(--text);
+    padding:10px 12px; width:100%;
+  }
+  .search svg{width:18px;height:18px;margin:0 10px;color:#8aa1d1}
+
+  /* Scrollbar just for the nav list */
+  .nav{
+    flex: 1 1 auto;         /* take remaining height */
+    overflow-y: auto;       /* vertical scroll inside sidebar only */
+    overflow-x: hidden;
+    padding:8px;
+    scroll-behavior: smooth;
+    min-height: 0;          /* required in some browsers */
+  }
+  .nav::-webkit-scrollbar{ width: 10px; }
+  .nav::-webkit-scrollbar-track{ background:#0f1430; border-left:1px solid #1b2346; }
+  .nav::-webkit-scrollbar-thumb{ background:#26315c; border-radius:8px; }
+  .nav::-webkit-scrollbar-thumb:hover{ background:#324073; }
+  .nav{ scrollbar-width: thin; scrollbar-color: #324073 #0f1430; }
+
+  .nav button{
+    width:100%; text-align:left;
+    background:#0e152e; border:1px solid #22305a; color:var(--text);
+    padding:12px; border-radius:10px; margin-bottom:8px; cursor:pointer;
+  }
+  .nav button.active{outline:2px solid var(--accent)}
+  .sidebar.collapsed .search, .sidebar.collapsed .nav button span{ display:none; }
+  .sidebar.collapsed .nav button{ text-align:center; }
+
+  /* Main viewer: maximize image space and keep own scrolling if needed */
+  .main{
+    grid-area: main;
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display:grid;
+    grid-template-rows: 1fr var(--media-bar-h);
+    min-width:0; min-height:0;
+    overflow: hidden;       /* contain viewer/media bar */
+  }
+  .viewer{
+    position:relative; min-height:0;
+    display:flex; align-items:center; justify-content:center;
+    background: radial-gradient(1200px 600px at 50% 100%, #090f2d 0%, #0b1226 70%, #0b1226 100%);
+    padding: 0; border-bottom: none;
+    min-height: clamp(320px, calc(100svh - 56px - var(--gap)*2 - var(--media-bar-h) - 16px), 98svh);
+  }
+  .viewer img{
+    width: 100%; height: 100%; object-fit: contain; border-radius: 10px;
+  }
+  .nav-arrows{
+    position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+    display:flex; gap:12px;
+  }
+  .icon-btn{
+    appearance:none; border:none; background:#0e152e; color:var(--text);
+    width:44px; height:44px; border-radius:50%; cursor:pointer;
+    display:grid; place-items:center; border:1px solid #22305a;
+  }
+  .icon-btn:hover{background:#0c1228}
+
+  /* Fullscreen button */
+  .fs-btn{ position:absolute; top:10px; right:10px; z-index:2; }
+
+  .media-bar{
+    display:flex; align-items:center; gap:10px; padding:6px 10px;
+    background: linear-gradient(180deg, #0e152e, #0d1430);
+  }
+  .media-info{flex:1; color:var(--muted); font-size:13px}
+  audio{ width: 460px; max-width: 100%; }
+
+  /* Steps panel with its own scrolling */
+  .steps{
+    grid-area: steps;
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display:flex; flex-direction:column; min-height:0; overflow:hidden;
+  }
+  .steps-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px; border-bottom:1px solid #202a4a;
+    flex: 0 0 auto;
+  }
+  .steps-title{ font-weight:700 }
+  .steps-list{ padding:12px; overflow:auto; flex:1 1 auto; min-height:0; }
+  .step{
+    background:#0e152e; border:1px solid #22305a; color:var(--text);
+    padding:12px; border-radius:10px; margin-bottom:8px;
+  }
+  .step .num{ color:var(--accent-2); font-weight:700; margin-right:6px; }
+  .btn{
+    appearance:none; border:none; border-radius:10px; padding:10px 14px;
+    background: #0e152e; color:var(--text); cursor:pointer; border:1px solid #22305a;
+  }
+  .btn.primary{ background: linear-gradient(90deg, #22c55e, #2dd4bf); color:#04111a; border:none; font-weight:800 }
+  .btn.danger{ background: linear-gradient(90deg, #ef4444, #f59e0b); color:#180d04; border:none; font-weight:800 }
+
+  /* Quiz modal */
+  dialog#quiz{
+    border:none; border-radius:14px; padding:0; width:min(720px, 92vw);
+    background:var(--panel); color:var(--text); box-shadow: var(--shadow);
+  }
+  .modal-head{
+    padding:14px; border-bottom:1px solid #213057; display:flex; justify-content:space-between; align-items:center;
+  }
+  .modal-body{ padding:14px; max-height:70vh; overflow:auto; }
+  .q{ background:#0e152e; border:1px solid #22305a; padding:12px; border-radius:10px; margin-bottom:10px; }
+  .q h4{ margin:0 0 8px }
+  .answers label{ display:block; padding:6px 0; }
+  .score{ padding:10px; border-top:1px solid #213057; display:flex; justify-content:space-between; align-items:center; }
+
+  /* Responsive */
+  @media (max-width: 1100px){
+    .app{
+      grid-template-columns: var(--col-sidebar) 1fr;
+      grid-template-areas:
+        "topbar topbar"
+        "sidebar main"
+        "sidebar steps";
+    }
+  }
+  @media (max-width: 780px){
+    :root{ --sidebar-w: 76vw; }
+    .app{
+      grid-template-columns: 1fr;
+      grid-template-areas:
+        "topbar"
+        "sidebar"
+        "main"
+        "steps";
+    }
+    .sidebar{ max-height: 42svh; }
+    .main{ min-height: 50svh; }
+    .steps{ max-height: 48svh; }
+  }
+</style>
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <!-- Top bar -->
+    <div class="topbar">
+      <div class="brand">
+        <button class="back-btn" id="backBtn" title="Back">⟵ Back</button>
+        <span>Haldiram's Training Platform</span>
+        <span class="pill" id="progressPill">0 / 0 viewed</span>
+      </div>
+      <div class="controls-row" style="display:flex; gap:10px; align-items:center">
+        <button id="openQuiz" class="quiz-btn" disabled>Quiz</button>
+        <button class="toggle-sidebar" id="toggleSidebar" title="Collapse sidebar">≡</button>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <button class="toggle-sidebar" id="toggleSidebar2" title="Collapse sidebar">≡</button>
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M21 21l-4.3-4.3m1.8-4.5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+          <input id="search" placeholder="Search pages..." />
+        </div>
+      </div>
+      <div class="nav" id="navList"></div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <div class="viewer" id="viewer">
+        <!-- Fullscreen toggle button -->
+        <button class="icon-btn fs-btn" id="fsBtn" title="Toggle Fullscreen">⛶</button>
+        <img id="slideImg" alt="Slide" />
+        <div class="nav-arrows">
+          <button class="icon-btn" id="prevBtn" title="Previous">⟨</button>
+          <button class="icon-btn" id="nextBtn" title="Next">⟩</button>
+        </div>
+      </div>
+      <div class="media-bar">
+        <div class="media-info" id="mediaInfo">Ready</div>
+        <audio id="audio" controls preload="auto"></audio>
+      </div>
+    </main>
+
+    <!-- Steps -->
+    <aside class="steps" id="steps">
+      <div class="steps-header">
+        <div class="steps-title">Steps</div>
+        <span class="pill" id="stepCounter">0 steps</span>
+      </div>
+      <div class="steps-list" id="stepsList"></div>
+    </aside>
+  </div>
+
+  <!-- Quiz Modal -->
+  <dialog id="quiz">
+    <div class="modal-head">
+      <strong>Quiz</strong>
+      <button class="btn danger" id="closeQuiz">Close</button>
+    </div>
+    <form method="dialog" id="quizForm">
+      <div class="modal-body" id="quizBody"></div>
+      <div class="score">
+        <span class="pill" id="scorePill">Score: 0 / 0</span>
+        <div style="display:flex; gap:8px">
+          <button class="btn" type="reset" id="resetQuiz">Reset</button>
+          <button class="btn primary" id="submitQuiz">Submit</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+<script>
+/* CONTENT INSTRUCTIONS:
+- Update 'pages' for sidebar labels.
+- For each page id, add slides in 'trainingContent':
+  image: "assets/...jpg"  // image file path
+  audio: "assets/...mp3"  // audio file path
+  steps: ["Step 1", "Step 2", ...]  // step texts
+- Add quiz questions in 'quizBank' if needed.
+*/
+
+const pages = [
+  //STORE DOCUMENT
+  { id: 'purchase-requisition', title: 'Purchase Requisition' },
+  { id: 'purchase-order',      title: 'Purchase Order' },
+  { id: 'item-arrival',        title: 'Item Arrival' },
+  { id: 'gate entry',   title: 'Gate Entry' },
+  { id: 'returnable-gate-pass',title: 'Returnable Gate Pass' },
+  { id: 'non returnable gate pass',      title: 'Non Returnable Gate Pass' },
+  { id: 'indent creation to grn for harshiv',      title: 'Indent Creation To GRN For Harshiv' },
+  { id: 'indent creation to grn for same entity',      title: 'Indent Creation To GRN For Same Entity' },
+  { id: 'transfer order',      title: 'Transfer Order' },
+  { id: 'production order',      title: 'Production Order' },
+  { id: 'statement posting',      title: 'Statement Posting' },
+  { id: 'short close purchase order',      title: 'Short Close Purchase Order' },
+  { id: 'wastage posting',      title: 'Wastage Posting' }
+];
+
+const trainingContent = {
+  'purchase-requisition': [
+    {
+      image: 'image/PR-img/p1.jpg',
+      audio: 'ElevenLabs_Text_to_Speech_audio.mp3',
+      steps: [
+        'Procurement and sourcing. ',
+        'Purchase Requisitions.',
+        'All Purchase Requisitions.'
+      ]
+    },
+    {
+      image: 'image/PR-img/p2.jpg',
+      audio: 'assets/pr_step2.mp3',
+      steps: [
+        'Select New for Creation.'
+      ]
+    },
+    {
+      image: 'image/PR-img/p3.jpg',
+      audio: 'assets/pr_step3.mp3',
+      steps: [
+        'In the subject field write the subject',
+        'Select the item group.', 'Click on ok.'
+      ]
+    },
+    {
+      image: 'image/PR-img/p4.jpg',
+      audio: 'assets/pr_step4.mp3',
+      steps: [
+        'Firstly change the view My view to Standared view.',
+        'select the reason and write the Discription of the particular item.'
+      ]
+    },
+    {
+      image: 'image/PR-img/p5.jpg',
+      audio: 'assets/pr_step5.mp3',
+      steps: [
+        'In Purchase Requisition lines click the add line.',
+        'select the item number.',
+        'product name .',
+        'quanitiy.',
+        'unit.', 'click on save.'
+      ]
+    },
+    {
+      image: 'image/PR-img/p6.jpg',
+      audio: 'assets/pr_step6.mp3',
+      steps: [
+        'After saving the details.',
+        'Go to the workflow for approval Process.', 'click on the submit button.'
+      ]
+    },
+    {
+      image: 'image/PR-img/p7.jpg',
+      audio: 'assets/pr_step7.mp3',
+      steps: [
+        'Purcahse Requisition go for the review status for Approval.'
+      ]
+    }
+  ],
+  //DONE
+
+  'purchase-order': [
+    { 
+      image:'image/Pur_Ord_img/po1.jpg',
+      audio:'assets/po_step1.mp3',
+      steps:[
+        'Go to Procurement and sourcing.',
+        'Purchase orders. ',
+        'All purchase orders.'
+    ]
+    },
+    {
+        image:'image/Pur_Ord_img/po2.jpg', 
+        audio:'assets/po_step2.mp3',
+        steps:[
+        'Select New.'
+    ] 
+},
+    { image:'image/Pur_Ord_img/po3.jpg',
+     audio:'assets/po_step3.mp3',
+      steps:[
+        'Select vendor account and warehouse and site.'
+    ] 
+},
+{
+        image:'image/Pur_Ord_img/po4.jpg', 
+        audio:'assets/po_step4.mp3',
+        steps:[
+        'Click OK',
+        'Purchase Order has been opened.'
+    ] 
+},
+{
+        image:'image/Pur_Ord_img/po5.jpg', 
+        audio:'assets/po_step5.mp3',
+        steps:[
+            'Add Purchase Order Line.',
+        'Select Purchase order line.',
+        'In purchase order line click add product or item.'
+]
+},
+
+        {
+            image:'image/Pur_Ord_img/po6.jpg', 
+            audio:'assets/po_step6.mp3',
+            steps:[
+        'In the Item number field, select item Number.',
+        'After selecting item number we will get item details like product name, procurement category.'
+    ] 
+},
+{
+        image:'image/Pur_Ord_img/po7.jpg', 
+        audio:'assets/po_step7.mp3',
+        steps:[
+        'In the Quantity field, enter the Quantity as per unit of mesurement.',
+        'Click the Save Button.'
+    ] 
+},
+{
+        image:'image/Pur_Ord_img/po8.jpg', 
+        audio:'assets/po_step8.mp3',
+        steps:[
+        'In menu bar Click Purchase tab.', 'Click confirm button in Action Tab.',
+        'Purchase order has been created.'
+    ] 
+}
+  ],
+//DONE
+  'item-arrival': [
+    { 
+        image:'image/IA-img/IA1.jpg', 
+        audio:'assets/ia_step1.mp3',
+      steps:[
+        'Inventory management.',
+        'journal Entries.',
+        'Item Arrival.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA2.jpg', 
+        audio:'assets/ia_step2.mp3',
+      steps:[
+        'Click new.',
+        'Fill the packing slip with vendor provided invoice.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA3.jpg', 
+        audio:'assets/ia_step3.mp3',
+      steps:[
+        'Fill warehouse.',
+        'Site.',
+        'Account number.',
+        'PO number and click OK.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA4.jpg', 
+        audio:'assets/ia_step4.mp3',
+      steps:[
+        'Click function and create lines.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA5.jpg', 
+        audio:'assets/ia_step5.mp3',
+      steps:[
+        'Add manufacturer date.',
+        'Expiry date.',
+        'Batch number.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA6.jpg', 
+        audio:'assets/ia_step6.mp3',
+      steps:[
+        'Users need to Click on Validate Button and Than Post Button.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA7.jpg', 
+        audio:'assets/ia_step7.mp3',
+      steps:[
+        'If the item is damaged,wastage or short received kindly follow below steps.',
+        'Click functions in journal lines.',
+        'Click split and Mention the item qty in split.',
+        'Click ok.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA8.jpg', 
+        audio:'assets/ia_step8.mp3',
+      steps:[
+        'In line details click dimension and select location.',
+        'Select the wastage or short and damaged location the qty.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA9.jpg', 
+        audio:'assets/ia_step9.mp3',
+      steps:[
+        'Click Validate and Post.'
+    ]
+ },
+ { 
+        image:'image/IA-img/IA10.jpg', 
+        audio:'assets/ia_step10.mp3',
+      steps:[
+        'To check GRN go to purchase order tab.',
+        'Users need to click on Receive tab after that Product Receipt Tab in all Purchase order.',
+        'Check the product receipt journal.'
+    ]
+ }
+  ],
+  //DONE
+  'gate entry': [
+    {
+         image:'image/GE-img/GA1.jpg',
+          audio:'assets/ige_step1.mp3',
+      steps:[
+        'Inventory management.',
+        'periodic Task.',
+        'Gate Management.',
+        'All outword Gate Entries.'
+    ]
+ },
+ {
+         image:'image/GE-img/GA2.jpg',
+          audio:'assets/ige_step2.mp3',
+      steps:[
+        'Click New Outward Gate Entry.',
+        'Under the Outward gate Entry enter the Factory Gate and Warehouse.'
+    ]
+ },
+ {
+         image:'image/GE-img/GA3.jpg',
+          audio:'assets/ige_step3.mp3',
+      steps:[
+        'Select the Reference Document Type and based on that select the Reference Part.I have Selected Reference document sales Order and Reference party is particular vendor.',
+        'Note:The Reference Party field is not applicable when the Reference Document Type field is selected as Others.',
+        'Enter Trasnport Details which include Vehicle Number, Challan Number,challan Date,Arrival Date.'
+    ]
+ },
+ {
+         image:'image/GE-img/GA4.jpg',
+          audio:'assets/ige_step4.mp3',
+      steps:[
+        'After entering all the details,on the menu tab at the top of the screen we can see the Copy tab.', 'Click on sales Order Line.'
+    ]
+ },
+ {
+         image:'image/GE-img/GA5.jpg',
+          audio:'assets/ige_step5.mp3',
+      steps:[
+        'Select the sales order line.', 'Click ok.',
+        'As we click on Ok. Inward Gate Entry screen automaticaly opened.'
+    ]
+ },
+ {
+         image:'image/GE-img/GA6.jpg',
+          audio:'assets/ige_step6.mp3',
+      steps:[
+        'Click on Confirm Vehicle Entry under the Process Tab from the top of the screen.'
+    ]
+ },
+
+  {
+         image:'image/GE-img/GA7.jpg',
+          audio:'assets/ige_step7.mp3',
+      steps:[
+        'Click On show Gate Entry.'
+    ]
+ },
+
+  {
+         image:'image/GE-img/GA8.jpg',
+          audio:'assets/ige_step8.mp3',
+      steps:[
+        'After Sales order Gate Pass will be genrated,user can downlaod the document as required format.'
+    ]
+ },
+
+  {
+         image:'image/GE-img/GA9.jpg',
+          audio:'assets/ige_step9.mp3',
+      steps:[
+        'After this click on Confirm Vehicle Exist.'
+    ]
+ }
+  ],
+//DONE
+  'returnable-gate-pass': [
+    { image:'image/RGP-img/rgp1.jpg', audio:'assets/oge_step1.mp3',
+      steps:['Inventory management','periodic Task','Gate Management.', 'All Inword Gate Entries'] },
+
+      { image:'image/RGP-img/rgp2.jpg', audio:'assets/oge_step1.mp3',
+      steps:['Select New(Inward gate entry).', 
+      'In header section fill all Required details Factory Gate, warehouse , location,Refernece Document Type ,challan Number, Challan Date.', ' save.',
+    'Note: The Reference Party field is not applicable when the Reference Document Type field is selected as Others.'] },
+
+      { image:'image/RGP-img/rgp3.jpg', audio:'assets/oge_step1.mp3',
+      steps:['After Entering All the details, Save the data.',
+       'Now click the Add line.',
+       'After Clicking the add line, all the RGP Numbers genrated against the particular store will be shown.'] },
+
+      { image:'image/RGP-img/rgp4.jpg', audio:'assets/oge_step1.mp3',
+      steps:['Select the RGP Number and enter the Quantity to be received.',
+      'Save and click the confirm vehicle Entry.'] },
+
+      { image:'image/RGP-img/rgp5.jpg', audio:'assets/oge_step1.mp3',
+      steps:['After this go to show Gate entry where the all data Gate Number, vendor name will shown.'
+       ] },
+
+      { image:'image/RGP-img/rgp6.jpg', audio:'assets/oge_step1.mp3',
+      steps:['we can Export the file as Excel OR PDF.'] },
+
+      { image:'image/RGP-img/rgp7.jpg', audio:'assets/oge_step1.mp3',
+      steps:['Next go to confirm vehicle Exist.', 'Now the Retune process has been completed.'] },
+
+      { image:'image/RGP-img/rgp8.jpg', audio:'assets/oge_step1.mp3',
+      steps:['To Check the all the RGP & NRGP data , Go to the RGP Report.',
+      'Inventory Management.', 'Enquiries and reports.', 'RGP Report.'] },
+
+      { image:'image/RGP-img/rgp9.jpg', audio:'assets/oge_step1.mp3',
+      steps:['Select the from date,To Date and Store Code.', 'Click Ok.'] },
+
+      { image:'image/RGP-img/rgp10.jpg', audio:'assets/oge_step1.mp3',
+      steps:['RGP report will be shown ,where we will seen all gate entry type, store name , Item Quantity.',
+      'we Export the report in any format.'] }
+  ],
+//DONE
+  'non returnable gate pass': [
+    { image:'image/NRGP-img/nrgp1.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['Inventory Management','Periodic Tasks ','Gate Management', 'All Outward Gate Entries'] },
+
+      { image:'image/NRGP-img/nrgp2.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['Select New(Outward gate entry).'
+    ] },
+
+      { image:'image/NRGP-img/nrgp3.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['In header section fill all Required details Factory Gate, warehouse , location,Refernece Document Type ,challan Number, Challan Date and NRGP Number.', ' save.',
+      'Note:- Need to specify NRGP Number sequence Statrted with store code than after with any number like PUNE-FCRD01',
+        'After Clicking the add line, all the RGP Numbers genrated against the particular store will be shown.',
+        'Note: The Reference Party field is not applicable when the Reference Document Type field is selected as Others.'
+      ] },
+
+      { image:'image/NRGP-img/nrgp4.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['After Entering All the details , Save the data.', 'Now click the Add line.','After Clicking the add line, select the Item which is not return back to the store.'] },
+
+      { image:'image/NRGP-img/nrgp5.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['Save.', 'click the confirm vehicle Entry.'] },
+
+      { image:'image/NRGP-img/nrgp6.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['After this go to show Gate entry where the all data Gate Number, vendor name will shown.'] },
+
+      { image:'image/NRGP-img/nrgp7.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['we can Export the file as Excel OR PDF.'] },
+
+      { image:'image/NRGP-img/nrgp8.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['Next go to confirm vehicle Exist.'] },
+
+      { image:'image/NRGP-img/nrgp9.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['Now the Non-Retune process has been completed.','To Check the all the RGP & NRGP data , Go to the RGP Report.',
+        'Inventory Management.', 'Enquiries and reports.', 'RGP Report.'
+      ] },
+
+      { image:'image/NRGP-img/nrgp10.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['Select the from date,To Date and Store Code.', 'Click Ok.'] },
+
+      { image:'image/NRGP-img/nrgp11.jpg', audio:'assets/rgp_step1.mp3',
+      steps:['RGP report will be shown, where we will seen all gate entry type, store name, Item Quantity.', 'we Export the report in any format.'] }
+
+  ],
+//DONE
+  'indent creation to grn for harshiv': [
+    { image:'image/ICH-img/ich1.jpg', audio:'assets/to_step1.mp3',
+      steps:['Retail & Commerce.', 'Channels.', 'Store.', 'Indent.'] },
+
+      { image:'image/ICH-img/ich2.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select New.'] },
+
+      { image:'image/ICH-img/ich3.jpg', audio:'assets/to_step1.mp3',
+      steps:['After click on new button new indent number will generate and user’s store & warehouse details will come automatically based on the user setup.'
+      ] },
+
+      { image:'image/ICH-img/ich4.jpg', audio:'assets/to_step1.mp3',
+      steps:['User should select the indent to warehouse & shift code, demand date will come automatically.',
+    'Now user can add the product which is under the same coverage group.'] },
+
+      { image:'image/ICH-img/ich5.jpg', audio:'assets/to_step1.mp3',
+      steps:['After adding all the item user should click on the ok button.', 'All the selected items will add into the indent line.',
+        'Into the indent line user should enter the required qty or user use the system suggested qty.'
+      ] },
+
+      { image:'image/ICH-img/ich6.jpg', audio:'assets/to_step1.mp3',
+      steps:['Into the indent line user can change the unit (Only the available conversion units will show into the list of value.) as per the user requirement.',
+      'After completing the Qty update process user should client on the POST button.'] },
+
+      { image:'image/ICH-img/ich7.jpg', audio:'assets/to_step1.mp3',
+      steps:['After click on the POST button system will generate the document based on the indent document type (Purchase Order)and category name.'] },
+
+      { image:'image/ICH-img/ich8.jpg', audio:'assets/to_step1.mp3',
+      steps:['GRN Process: For GRN Go to Procurement and sourcing.', 'Purchase orders.', 'All purchase orders.'] },
+
+      { image:'image/ICH-img/ich9.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select the created Purchase Order.'] },
+
+      { image:'image/ICH-img/ich10.jpg', audio:'assets/to_step1.mp3',
+      steps:['In the paticular Purchase order, In purchase tab go the action.', 'Click confirm .'] },
+
+      { image:'image/ICH-img/ich11.jpg', audio:'assets/to_step1.mp3',
+      steps:['After Confrimation, In receive tab go to the Product Receipt'] },
+
+      { image:'image/ICH-img/ich12.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click the sale order Invoice.', 'Select the sale order number which will present on invoice.'] },
+
+      { image:'image/ICH-img/ich13.jpg', audio:'assets/to_step1.mp3',
+      steps:['If the Item receive short or damage than go the Upadate Line select Reservation.'] },
+
+      { image:'image/ICH-img/ich14.jpg', audio:'assets/to_step1.mp3',
+      steps:['Split the Quantity according the received Quantity.'] },
+
+      { image:'image/ICH-img/ich15.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click on add Resistration line.'] },
+
+      { image:'image/ICH-img/ich16.jpg', audio:'assets/to_step1.mp3',
+      steps:['In Registrations Line select location.' , 'Click on confirm location.', 'Save.'] },
+
+      { image:'image/ICH-img/ich17.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click Ok in product Receipt, Now the GRN process has been completed.'] }
+  ],
+//DONE
+  'indent creation to grn for same entity': [
+    { image:'image/ICE-img/ice1.jpg', audio:'assets/to_step1.mp3',
+      steps:['Retail & Commerce.', 'Channels.', 'Store.', 'Indent'] },
+
+      { image:'image/ICE-img/ice2.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select New.'] },
+
+      { image:'image/ICE-img/ice3.jpg', audio:'assets/to_step1.mp3',
+      steps:['After click on new button new Indent number will generate and user’s store & warehouse details will come automatically based on the user setup.',
+      'User should select the indent to warehouse & shift code, demand date will come automatically.'] },
+
+      { image:'image/ICE-img/ice4.jpg', audio:'assets/to_step1.mp3',
+      steps:['Now user can add the product which is under the same coverage group.', 
+      'After adding all the item user should click on the ok button.', 'All the selected items will add into the indent line.'] },
+
+      { image:'image/ICE-img/ice5.jpg', audio:'assets/to_step1.mp3',
+      steps:['Into the indent line user should enter the required qty or user use the system suggested qty.',
+      'Into the indent line user can change the unit (Only the available conversion units will show into the list of value.) as per the user requirement.'] },
+
+      { image:'image/ICE-img/ice6.jpg', audio:'assets/to_step1.mp3',
+      steps:['After click on the POST button system will generate the document based on the indent document type (Transfer Order)and category name.'] },
+
+      { image:'image/ICE-img/ice7.jpg', audio:'assets/to_step1.mp3',
+      steps:['GRN Process: For GRN Go to Inventory Management.', 'Inbound Order.', 'Transfer Order.'] },
+
+      { image:'image/ICE-img/ice8.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select and open the created Transfer Order.'] },
+
+      { image:'image/ICE-img/ice9.jpg', audio:'assets/to_step1.mp3',
+      steps:['Go to the Ship Tab.', 'Click on Ship Transfer Order.'] },
+
+      { image:'image/ICE-img/ice10.jpg', audio:'assets/to_step1.mp3',
+      steps:['In Shipment Window select.', 'Click OK.'] },
+
+      { image:'image/ICE-img/ice11.jpg', audio:'assets/to_step1.mp3',
+      steps:['After Shipment Go to Receive Tab.', 'Click on Receive.'] },
+
+      { image:'image/ICE-img/ice12.jpg', audio:'assets/to_step1.mp3',
+      steps:['After Receiving the GRN Process has been completed.', 'Click ok.'] }
+  ],
+//DONE
+  'transfer order': [
+    { image:'image/TO-img/t1.jpg', audio:'assets/to_step1.mp3',
+      steps:['Inventory Management.', 'Inbound Order.', 'Transfer Order.'] },
+
+      { image:'image/TO-img/t2.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select New.'] },
+
+      { image:'image/TO-img/t3.jpg', audio:'assets/to_step1.mp3',
+      steps:['Fill the Required details from Warehouse, To Warehouse , Location.', 'Save.', 'Next to click on add product.'] },
+
+      { image:'image/TO-img/t4.jpg', audio:'assets/to_step1.mp3',
+      steps:['Now user can add the product which is under the same coverage group.', 
+      'After adding all the item user should click on the ok button.', 'All the selected items will add into the Transfer Order line.'] },
+
+      { image:'image/TO-img/t5.jpg', audio:'assets/to_step1.mp3',
+      steps:['Into the Transfer Order line user should enter the Order Quantity, Transfer Quantity and select the order Unit.', 'Click on save button.',
+      'Note:-Into the Transfer Order line user can change the unit (Only the available conversion units will show into the list of value.) as per the user requirement.'] },
+
+      { image:'image/TO-img/t6.jpg', audio:'assets/to_step1.mp3',
+      steps:['GRN Process: Go to the Ship Tab, and click on Ship Transfer Order.'] },
+
+      { image:'image/TO-img/t7.jpg', audio:'assets/to_step1.mp3',
+      steps:['In Shipment Window select.', 'Click OK.'] },
+
+      { image:'image/TO-img/t8.jpg', audio:'assets/to_step1.mp3',
+      steps:['After Shipment Go to Receive Tab.', 'Click on Receive.'] },
+
+      { image:'image/TO-img/t9.jpg', audio:'assets/to_step1.mp3',
+      steps:['After Receiving the GRN Process has been completed.'] }
+  ],
+//DONE
+  'production order': [
+    { image:'image/Pro_ord_img/pro1.jpg', audio:'assets/to_step1.mp3',
+      steps:['Production control.', 'Production orders.', 'All production orders'] },
+
+      { image:'image/Pro_ord_img/pro2.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select New Production Order.'] },
+
+      { image:'image/Pro_ord_img/pro3.jpg', audio:'assets/to_step1.mp3',
+      steps:['In the Item number field, Select Item Number D0001, Site, Warehouse,and Quantity.',
+        'Click on create.'
+      ] },
+
+      { image:'image/Pro_ord_img/pro4.jpg', audio:'assets/to_step1.mp3',
+      steps:['After this Open the Created Porduction Order.'] },
+
+      { image:'image/Pro_ord_img/pro5.jpg', audio:'assets/to_step1.mp3',
+      steps:['Where User can Edit the Quanity Delivery date','Next to click on Estimate.'] },
+
+      { image:'image/Pro_ord_img/pro6.jpg', audio:'assets/to_step1.mp3',
+      steps:['For Releasing the production order click on Release.'] },
+
+      { image:'image/Pro_ord_img/pro7.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click Start than Report as Finish.'] },
+
+      { image:'image/Pro_ord_img/pro8.jpg', audio:'assets/to_step1.mp3',
+      steps:['Next Click on End.'] }
+  ],
+//DONE
+  'statement posting': [
+    { image:'image/SP-img/s1.jpg', audio:'assets/to_step1.mp3',
+      steps:['Retail and Commercet.', 'Channels.', 'Stores.', 'Statement.'] },
+
+      { image:'image/SP-img/s2.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click on New.', ' select Financial Reconciliations.'] },
+
+      { image:'image/SP-img/s3.jpg', audio:'assets/to_step1.mp3',
+      steps:['Enter store code as shown below.', 'Click ok.'] },
+
+      { image:'image/SP-img/s4.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click new in journal lines.', 'Add items with negative(-ve) valves.'] },
+
+      { image:'image/SP-img/s5.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select the Item Number, Quanity(in -ve)',
+      'In line details in counting reason code add store wastage as reason code.'] },
+
+      { image:'image/SP-img/s6.jpg', audio:'assets/to_step1.mp3',
+      steps:['Save the Data.', 'Click Validate.', 'Post.'] }
+  ],
+//DONE
+  'short close purchase order': [
+    { image:'image/SCPO-img/s1.jpg', audio:'assets/to_step1.mp3',
+      steps:['Go to Procurement and sourcing.', 'Purchase orders.', 'All purchase orders.'] },
+
+          { image:'image/SCPO-img/s2.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select New.'] },
+
+          { image:'image/SCPO-img/s3.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select vendor account.', 'warehouse.', 'site.'] },
+
+          { image:'image/SCPO-img/s4.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click OK.'] },
+
+          { image:'image/SCPO-img/s5.jpg', audio:'assets/to_step1.mp3',
+      steps:['Purchase Order has been opened.', 
+      'Click on add line.', 'To add the product.', 'Click on Add Product.'
+      ] },
+
+          { image:'image/SCPO-img/s6.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select the product.', 'Click on Add.', 'click ok.'] },
+
+      { image:'image/SCPO-img/s7.jpg', audio:'assets/to_step1.mp3',
+      steps:['In selected product mention the Quantity.', 'Go to purchase.', 'Click on confrim.'] },
+
+      { image:'image/SCPO-img/s8.jpg', audio:'assets/to_step1.mp3',
+      steps:['Next go to Receive.', 'Click on Product receipt.'] },
+
+      { image:'image/SCPO-img/s9.jpg', audio:'assets/to_step1.mp3',
+      steps:['In Product receipt window put product receipt Number.', 'Recived Quantity againest Order Quantity.'] },
+
+      { image:'image/SCPO-img/s10.jpg', audio:'assets/to_step1.mp3',
+      steps:['The status seems Open Order, if the item recived short.'] },
+
+      { image:'image/SCPO-img/s11.jpg', audio:'assets/to_step1.mp3',
+      steps:['If item received short againest Ordered Quantity.', 'Go to Delivery Reminder in Update Line.'] },
+
+      { image:'image/SCPO-img/s12.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click on Cancel Quantity.'] },
+
+       { image:'image/SCPO-img/s13.jpg', audio:'assets/to_step1.mp3',
+      steps:['Status Show received.'] }
+  ],
+//DONE
+  'wastage posting': [
+    { image:'image/WP-img/w1.jpg', audio:'assets/to_step1.mp3',
+      steps:['Inventory management.', 'Journal entries.', 'Movement'] },
+
+          { image:'image/WP-img/w2.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click new.'] },
+
+          { image:'image/WP-img/w3.jpg', audio:'assets/to_step1.mp3',
+      steps:['Mention site and warehouse.'] },
+
+          { image:'image/WP-img/w4.jpg', audio:'assets/to_step1.mp3',
+      steps:['Click new in journal lines.', 'Add items with negative (-ve) valves.'] },
+
+          { image:'image/WP-img/w5.jpg', audio:'assets/to_step1.mp3',
+      steps:['Select the Item Number, Quanity (in -ve).', 
+      'In line details in counting reason code add store wastage as reason code.'
+      ] },
+
+          { image:'image/WP-img/w6.jpg', audio:'assets/to_step1.mp3',
+      steps:['Save the Data.', 'Click Validate.' , 'Post.'] }
+  ]
+  //DONE  
+};
+
+const quizBank = {
+  'purchase-order': [
+    { q: 'Which action creates a new Purchase Order?', options: ['Click New in Purchase orders','Open Vendors list','Print gate pass','Post arrival journal'], correct: 0 },
+    { q: 'What should be verified before confirming a PO?', options: ['Taxes and terms','Vehicle number','Gate entry time','User theme color'], correct: 0 }
+  ],
+  'purchase-requisition': [
+    { q:'Where do requisitions originate?', options:['Procurement','Sales','HR','Payroll'], correct:0 }
+  ]
+};
+
+const DEFAULT_PAGE_ID = pages[0].id;
+
+/* Elements & State */
+const state = { pageId: DEFAULT_PAGE_ID, index: 0, viewed: new Set() };
+const appRoot = document.getElementById('appRoot');
+const sidebarEl = document.getElementById('sidebar');
+const toggleSidebarBtnTop = document.getElementById('toggleSidebar');
+const toggleSidebarBtnSide = document.getElementById('toggleSidebar2');
+const navListEl = document.getElementById('navList');
+const searchInput = document.getElementById('search');
+const imgEl = document.getElementById('slideImg');
+const viewerEl = document.getElementById('viewer');
+const audioEl = document.getElementById('audio');
+const mediaInfoEl = document.getElementById('mediaInfo');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const stepsListEl = document.getElementById('stepsList');
+const stepCounterEl = document.getElementById('stepCounter');
+const progressPill = document.getElementById('progressPill');
+const backBtn = document.getElementById('backBtn');
+const quizBtn = document.getElementById('openQuiz');
+const quizDialog = document.getElementById('quiz');
+const quizBody = document.getElementById('quizBody');
+const quizForm = document.getElementById('quizForm');
+const scorePill = document.getElementById('scorePill');
+const closeQuiz = document.getElementById('closeQuiz');
+const resetQuiz = document.getElementById('resetQuiz');
+const submitQuiz = document.getElementById('submitQuiz');
+const fsBtn = document.getElementById('fsBtn');
+
+/* Init */
+function init(){
+  buildSidebar();
+  loadPage(DEFAULT_PAGE_ID);
+  attachEvents();
+}
+function buildSidebar(){
+  navListEl.innerHTML = '';
+  pages.forEach(p=>{
+    const btn = document.createElement('button');
+    btn.dataset.pageId = p.id;
+    btn.innerHTML = `<span>${p.title}</span>`;
+    btn.addEventListener('click', ()=> loadPage(p.id));
+    navListEl.appendChild(btn);
+  });
+  updateSidebarActive();
+}
+function updateSidebarActive(){
+  [...navListEl.children].forEach(btn=>{
+    btn.classList.toggle('active', btn.dataset.pageId === state.pageId);
+  });
+}
+function loadPage(pageId){
+  state.pageId = pageId;
+  state.index = 0;
+  updateSidebarActive();
+  updateProgressPill();
+  renderSlide();
+  prepareQuizButton();
+}
+function slidesForPage(pageId){ return trainingContent[pageId] || []; }
+function currentSlides(){ return slidesForPage(state.pageId); }
+function currentKey(){ return `${state.pageId}#${state.index}`; }
+
+function renderSlide(){
+  const slides = currentSlides();
+  if(slides.length === 0){
+    imgEl.src = '';
+    audioEl.removeAttribute('src');
+    mediaInfoEl.textContent = 'No content configured for this page.';
+    stepsListEl.innerHTML = '';
+    stepCounterEl.textContent = '0 steps';
+    updateNavButtons();
+    updateProgressPill();
+    prepareQuizButton();
+    return;
+  }
+  const s = slides[state.index];
+  imgEl.src = s.image;
+  imgEl.alt = `Slide ${state.index+1} of ${slides.length}`;
+  audioEl.src = s.audio;
+  audioEl.currentTime = 0; audioEl.pause();
+
+  mediaInfoEl.textContent = `Slide ${state.index+1} / ${slides.length} • Audio synced`;
+
+  stepsListEl.innerHTML = '';
+  s.steps.forEach((t,i)=>{
+    const div = document.createElement('div');
+    div.className = 'step';
+    div.innerHTML = `<span class="num">Step ${i+1}.</span> ${escapeHtml(t)}`;
+    stepsListEl.appendChild(div);
+  });
+  stepCounterEl.textContent = `${s.steps.length} steps`;
+
+  setTimeout(()=> {
+    state.viewed.add(currentKey());
+    updateProgressPill();
+    prepareQuizButton();
+  }, 900);
+
+  updateNavButtons();
+}
+function updateNavButtons(){
+  const total = currentSlides().length;
+  prevBtn.disabled = state.index <= 0;
+  nextBtn.disabled = state.index >= total-1;
+}
+function updateProgressPill(){
+  const total = currentSlides().length;
+  const viewedCount = [...state.viewed].filter(k => k.startsWith(state.pageId+'#')).length;
+  progressPill.textContent = `${viewedCount} / ${total} viewed`;
+}
+
+/* Navigation */
+prevBtn.addEventListener('click', ()=> { if(state.index>0){ state.index--; renderSlide(); } });
+nextBtn.addEventListener('click', ()=> {
+  const total = currentSlides().length;
+  if(state.index<total-1){ state.index++; renderSlide(); }
+});
+
+/* Sidebar collapse */
+function toggleSidebar(){
+  sidebarEl.classList.toggle('collapsed');
+  appRoot.classList.toggle('sidebar-collapsed');
+}
+toggleSidebarBtnTop.addEventListener('click', toggleSidebar);
+toggleSidebarBtnSide.addEventListener('click', toggleSidebar);
+
+/* Search filter */
+searchInput.addEventListener('input', ()=>{
+  const q = searchInput.value.toLowerCase().trim();
+  [...navListEl.children].forEach(btn=>{
+    const title = btn.textContent.toLowerCase();
+    btn.style.display = title.includes(q) ? '' : 'none';
+  });
+});
+
+/* Fullscreen toggle */
+fsBtn.addEventListener('click', async ()=>{
+  try{
+    if(!document.fullscreenElement){
+      await viewerEl.requestFullscreen({ navigationUI: 'hide' });
+    }else{
+      await document.exitFullscreen();
+    }
+  }catch(e){
+    viewerEl.classList.toggle('maximized');
+  }
+});
+/* Fallback maximized style */
+const style = document.createElement('style');
+style.textContent = `
+  .viewer.maximized{
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 9999 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: radial-gradient(1200px 600px at 50% 100%, #050816 0%, #050816 100%);
+  }
+  .viewer.maximized .nav-arrows{ bottom: 24px; }
+  .viewer.maximized .fs-btn{ top: 16px; right: 16px; }
+`;
+document.head.appendChild(style);
+
+/* Quiz */
+function allSlidesViewedForPage(pageId){
+  const total = slidesForPage(pageId).length;
+  if(total === 0) return false;
+  let viewed = 0;
+  for(let i=0;i<total;i++){
+    if(state.viewed.has(`${pageId}#${i}`)) viewed++;
+  }
+  return viewed === total;
+}
+function prepareQuizButton(){
+  const bank = quizBank[state.pageId] || [];
+  const canOpen = allSlidesViewedForPage(state.pageId) && bank.length>0;
+  quizBtn.disabled = !canOpen;
+  quizBtn.classList.toggle('enabled', canOpen);
+}
+quizBtn.addEventListener('click', ()=>{
+  const bank = quizBank[state.pageId] || [];
+  buildQuiz(bank);
+  scorePill.textContent = `Score: 0 / ${bank.length}`;
+  quizDialog.showModal();
+});
+closeQuiz.addEventListener('click', ()=> quizDialog.close());
+resetQuiz.addEventListener('click', ()=>{
+  quizForm.reset();
+  const bank = quizBank[state.pageId] || [];
+  scorePill.textContent = `Score: 0 / ${bank.length}`;
+});
+submitQuiz.addEventListener('click', (e)=>{
+  e.preventDefault();
+  const bank = quizBank[state.pageId] || [];
+  let score = 0;
+  bank.forEach((q,i)=>{
+    const v = quizForm[`q_${i}`]?.value;
+    if(String(q.correct) === String(v)) score++;
+  });
+  scorePill.textContent = `Score: ${score} / ${bank.length}`;
+});
+function buildQuiz(bank){
+  quizBody.innerHTML = '';
+  bank.forEach((q,qi)=>{
+    const wrap = document.createElement('div');
+    wrap.className = 'q';
+    const h = document.createElement('h4');
+    h.textContent = `Q${qi+1}. ${q.q}`;
+    wrap.appendChild(h);
+    const ans = document.createElement('div');
+    ans.className = 'answers';
+    q.options.forEach((opt,oi)=>{
+      const id = `q_${qi}_${oi}`;
+      const lab = document.createElement('label');
+      lab.htmlFor = id;
+      lab.innerHTML = `<input type="radio" name="q_${qi}" id="${id}" value="${oi}"> ${escapeHtml(opt)}`;
+      ans.appendChild(lab);
+    });
+    wrap.appendChild(ans);
+    quizBody.appendChild(wrap);
+  });
+}
+
+/* Back */
+ /*backBtn.addEventListener('click', ()=>{
+  if(document.referrer){ history.back(); }
+  else{
+    mediaInfoEl.textContent = 'No previous page in history.';
+    setTimeout(()=> mediaInfoEl.textContent =
+      `Slide ${state.index+1} / ${currentSlides().length} • Audio synced`, 1800);
+  }*/ 
+backBtn.addEventListener('click', () => {
+  if (document.referrer) {
+    history.back();
+  } else {
+    // Direct open hua h to index.html pe bhej do
+    window.location.href = "index.html";
+  }
+});
+
+/* Helpers */
+function attachEvents(){
+  window.addEventListener('keydown', (e)=>{
+    if(e.key === 'ArrowLeft') prevBtn.click();
+    if(e.key === 'ArrowRight') nextBtn.click();
+    if(e.key.toLowerCase() === 'q' && !quizBtn.disabled) quizBtn.click();
+    if(e.key.toLowerCase() === 's') toggleSidebar();
+    if(e.key === 'f') fsBtn.click();
+  });
+  viewerEl.addEventListener('click', (e)=>{
+    if(e.target.closest('.icon-btn')) return;
+    nextBtn.click();
+  });
+}
+function escapeHtml(s){ return s.replace(/[&<>"]/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
+
+/* Boot */
+init();
+</script>
+</body>
+</html>
